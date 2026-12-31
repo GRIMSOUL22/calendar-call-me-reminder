@@ -102,32 +102,29 @@ fun MissedScreen(
             items(missedItems, key = { it.id }) { item ->
                 val reason = MissedReason.fromName(item.reason)
                 AppCard {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = formatMillisDateTime(item.originalScheduledAtMillis),
-                                style = AppTextStyles.ReminderTime,
-                                color = DangerRed,
-                                fontSize = 16.sp
-                            )
-                            Text(text = item.title, style = AppTextStyles.CardTitle)
-                            if (item.note.isNotBlank()) {
-                                Text(text = item.note, style = AppTextStyles.Body, color = SecondaryText)
-                            }
-                            Text(
-                                text = "Missed: ${formatMillisDateTime(item.missedAtMillis)}",
-                                style = AppTextStyles.Caption
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = formatMillisDateTime(item.originalScheduledAtMillis),
+                            style = AppTextStyles.ReminderTime,
+                            color = DangerRed,
+                            fontSize = 16.sp
+                        )
                         StatusChip(
                             text = reason.label,
                             backgroundColor = DangerBg,
                             contentColor = DangerRed
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(text = item.title, style = AppTextStyles.CardTitle)
+                        if (item.note.isNotBlank()) {
+                            Text(text = item.note, style = AppTextStyles.Body, color = SecondaryText)
+                        }
+                        Text(
+                            text = "Missed: ${formatMillisDateTime(item.missedAtMillis)}",
+                            style = AppTextStyles.Caption
                         )
                     }
 

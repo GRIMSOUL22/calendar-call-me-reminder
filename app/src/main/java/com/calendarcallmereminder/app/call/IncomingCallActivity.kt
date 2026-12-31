@@ -17,8 +17,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -471,11 +473,12 @@ private fun AfterAttendVoiceScreen(
                     ),
                     modifier = Modifier
                         .weight(1f)
-                        .height(AppSpacing.ButtonHeight)
+                        .defaultMinSize(minHeight = AppSpacing.ButtonHeight),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Replay", fontWeight = FontWeight.SemiBold)
+                    Text("Replay", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
 
                 OutlinedButton(
@@ -485,11 +488,12 @@ private fun AfterAttendVoiceScreen(
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                     modifier = Modifier
                         .weight(1f)
-                        .height(AppSpacing.ButtonHeight)
+                        .defaultMinSize(minHeight = AppSpacing.ButtonHeight),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Stop", fontWeight = FontWeight.SemiBold)
+                    Text("Stop", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
             }
 
@@ -522,7 +526,7 @@ private fun AfterAttendVoiceScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(5, 10, 15).forEach { mins ->
                             val isDefault = mins == settings.defaultSnoozeMinutes
@@ -537,15 +541,17 @@ private fun AfterAttendVoiceScreen(
                                     containerColor = if (isDefault) SuccessGreen else Color.White.copy(alpha = 0.22f),
                                     contentColor = Color.White
                                 ),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(AppSpacing.MinTouchTarget)
+                                    .defaultMinSize(minHeight = AppSpacing.MinTouchTarget)
                             ) {
                                 Text(
                                     text = "$mins min",
-                                    fontSize = 14.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -571,7 +577,7 @@ private fun AfterAttendVoiceScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(AppSpacing.ButtonHeight)
+                    .defaultMinSize(minHeight = AppSpacing.ButtonHeight)
             ) {
                 Text("Done", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }

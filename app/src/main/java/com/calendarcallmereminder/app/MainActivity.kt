@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -193,7 +194,7 @@ private fun CalendarCallMeApp() {
                 NavigationBar(
                     containerColor = CardSurface,
                     tonalElevation = 0.dp,
-                    modifier = Modifier.height(AppSpacing.BottomBarHeight)
+                    modifier = Modifier.defaultMinSize(minHeight = AppSpacing.BottomBarHeight)
                 ) {
                     AppTab.entries.forEach { tab ->
                         val selected = currentTab == tab
@@ -227,7 +228,8 @@ private fun CalendarCallMeApp() {
                                 Text(
                                     text = tab.label,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(

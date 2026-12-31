@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -85,6 +87,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalendarScreen(
     calendarItems: List<CalendarItemEntity>,
@@ -217,7 +220,7 @@ fun CalendarScreen(
                             val slotIndex = week * 7 + col
                             val dayNumber = slotIndex - leadingEmpty + 1
                             if (dayNumber !in 1..daysInMonth) {
-                                Spacer(modifier = Modifier.weight(1f).height(46.dp))
+                                Spacer(modifier = Modifier.weight(1f).defaultMinSize(minHeight = 46.dp))
                             } else {
                                 val cellDate = displayedMonth.atDay(dayNumber)
                                 val isToday = cellDate == today
@@ -229,7 +232,7 @@ fun CalendarScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(46.dp)
+                                        .defaultMinSize(minHeight = 46.dp)
                                         .padding(2.dp)
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(if (isSelected) PrimaryBlue else Color.Transparent)
@@ -290,10 +293,10 @@ fun CalendarScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Legend
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     LegendDot(color = PrimaryBlue, label = "Event / Reminder")
                     LegendDot(color = SuccessGreen, label = "Holiday")
@@ -376,7 +379,10 @@ fun CalendarScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     StatusChip(
                         text = if (isHoliday) "Holiday" else "Event",
                         backgroundColor = if (isHoliday) SuccessBg else PrimaryContainerBlue,

@@ -129,14 +129,20 @@ fun PrimaryAppButton(
         ),
         modifier = modifier
             .fillMaxWidth()
-            .height(AppSpacing.ButtonHeight),
-        contentPadding = PaddingValues(horizontal = 12.dp)
+            .defaultMinSize(minHeight = AppSpacing.ButtonHeight),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
     ) {
         if (icon != null) {
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(modifier = Modifier.width(8.dp))
         }
-        Text(text = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(
+            text = text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -156,14 +162,20 @@ fun SecondaryAppButton(
         colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
         modifier = modifier
             .fillMaxWidth()
-            .height(AppSpacing.ButtonHeight),
-        contentPadding = PaddingValues(horizontal = 12.dp)
+            .defaultMinSize(minHeight = AppSpacing.ButtonHeight),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
     ) {
         if (icon != null) {
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(modifier = Modifier.width(8.dp))
         }
-        Text(text = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(
+            text = text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -175,20 +187,21 @@ fun StatusChip(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier.height(26.dp),
+        modifier = modifier.defaultMinSize(minHeight = 26.dp),
         color = backgroundColor,
         shape = RoundedCornerShape(50)
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 10.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
             Text(
                 text = text,
                 color = contentColor,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -239,8 +252,49 @@ fun EmptyStateCard(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
+    if (compact) {
+        AppCard(
+            modifier = modifier,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    color = PrimaryContainerBlue,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = PrimaryBlue,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(text = title, style = AppTextStyles.CardTitle)
+                    Text(
+                        text = subtitle,
+                        style = AppTextStyles.Caption,
+                        color = SecondaryText
+                    )
+                }
+            }
+        }
+        return
+    }
+
     AppCard(modifier = modifier) {
         Column(
             modifier = Modifier

@@ -2,6 +2,8 @@ package com.calendarcallmereminder.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,8 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
-import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.Icon
@@ -107,7 +109,7 @@ fun HomeScreen(
             start = AppSpacing.ScreenSide,
             end = AppSpacing.ScreenSide,
             top = 16.dp,
-            bottom = 104.dp // room for FAB
+            bottom = 136.dp // ensures the last card always scrolls clear above the + Add FAB
         ),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.CardGap)
     ) {
@@ -123,7 +125,7 @@ fun HomeScreen(
             }
         }
 
-        // Next Reminder Hero Card (Primary background, white text)
+        // Next Reminder Hero Card (compact empty card when none exist)
         item {
             Spacer(modifier = Modifier.height(4.dp))
             if (nextReminder != null) {
@@ -135,7 +137,8 @@ fun HomeScreen(
                 EmptyStateCard(
                     icon = Icons.Outlined.Alarm,
                     title = "No upcoming reminders",
-                    subtitle = "Tap + Add to schedule your first call reminder."
+                    subtitle = "Tap + Add to schedule a reminder.",
+                    compact = true
                 )
             }
         }
@@ -143,7 +146,7 @@ fun HomeScreen(
         // Today section
         if (todayReminders.isNotEmpty()) {
             item {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 SectionHeader(title = "Today (${todayReminders.size})")
             }
             items(todayReminders, key = { "today_${it.id}" }) { reminder ->
@@ -158,7 +161,7 @@ fun HomeScreen(
         // Upcoming section (upcoming reminders + next 5 calendar events/holidays)
         if (upcomingReminders.isNotEmpty() || upcomingCalendarItems.isNotEmpty()) {
             item {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 SectionHeader(title = "Upcoming")
             }
             items(upcomingReminders, key = { "up_rem_${it.id}" }) { reminder ->
@@ -178,6 +181,7 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UpcomingCalendarCard(
     item: CalendarItemEntity,
@@ -215,7 +219,10 @@ private fun UpcomingCalendarCard(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             StatusChip(
                 text = if (isHoliday) "Holiday" else "Event",
                 backgroundColor = if (isHoliday) SuccessBg else PrimaryContainerBlue,
@@ -237,6 +244,7 @@ private fun UpcomingCalendarCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NextReminderHeroCard(
     reminder: ReminderEntity,
@@ -253,10 +261,10 @@ private fun NextReminderHeroCard(
         borderColor = PrimaryBlue,
         onClick = onClick
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = "Next reminder",
@@ -283,7 +291,9 @@ private fun NextReminderHeroCard(
                         text = if (reminder.callStyle) "Call" else "Notify",
                         color = Color.White,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -346,6 +356,7 @@ private fun NextReminderHeroCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReminderListCard(
     reminder: ReminderEntity,
@@ -397,7 +408,10 @@ fun ReminderListCard(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             StatusChip(
                 text = if (reminder.callStyle) "Call style" else "Notification",
                 backgroundColor = PrimaryContainerBlue,

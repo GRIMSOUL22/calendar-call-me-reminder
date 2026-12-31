@@ -135,12 +135,15 @@ fun AddEditReminderScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(AppSpacing.TopBarHeight)
+                    .defaultMinSize(minHeight = AppSpacing.TopBarHeight)
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier.size(AppSpacing.MinTouchTarget)

@@ -221,6 +221,7 @@ fun SettingsScreen(
                         Text("Ringtone", style = AppTextStyles.CardTitle)
                         Text(settings.ringtoneTitle, style = AppTextStyles.Caption)
                     }
+                    Spacer(modifier = Modifier.width(12.dp))
                     OutlinedButton(
                         onClick = {
                             val picker = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
@@ -236,9 +237,16 @@ fun SettingsScreen(
                         },
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, PrimaryBlue),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         modifier = Modifier.defaultMinSize(minHeight = AppSpacing.MinTouchTarget)
                     ) {
-                        Text("Choose", color = PrimaryBlue, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Choose",
+                            color = PrimaryBlue,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
 
@@ -273,7 +281,12 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Voice speed", style = AppTextStyles.CardTitle)
+                    Text(
+                        text = "Voice speed",
+                        style = AppTextStyles.CardTitle,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     StatusChip(
                         text = String.format(Locale.US, "%.2fx", settings.voiceSpeed),
                         backgroundColor = PrimaryContainerBlue,
@@ -547,34 +560,47 @@ private fun PermissionSettingRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = AppTextStyles.Body, fontWeight = FontWeight.SemiBold)
-                if (isAllowed != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    StatusChip(
-                        text = if (isAllowed) "Allowed" else "Needed",
-                        backgroundColor = if (isAllowed) SuccessBg else WarningBg,
-                        contentColor = if (isAllowed) SuccessGreen else WarningText
-                    )
-                }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = title,
+                style = AppTextStyles.Body,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (isAllowed != null) {
+                StatusChip(
+                    text = if (isAllowed) "Allowed" else "Needed",
+                    backgroundColor = if (isAllowed) SuccessBg else WarningBg,
+                    contentColor = if (isAllowed) SuccessGreen else WarningText
+                )
             }
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(subtitle, style = AppTextStyles.Caption)
+            Text(
+                text = subtitle,
+                style = AppTextStyles.Caption
+            )
         }
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         OutlinedButton(
             onClick = onClick,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, PrimaryBlue),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             modifier = Modifier.defaultMinSize(minHeight = AppSpacing.MinTouchTarget)
         ) {
-            Text("Open", color = PrimaryBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = "Open",
+                color = PrimaryBlue,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }
