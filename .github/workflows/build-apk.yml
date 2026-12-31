@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Signed Release APK
+    name: Test & Build Signed Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -50,6 +50,11 @@ jobs:
             exit 1
           fi
 
+      - name: Run JVM unit tests (repeat, retry, college notification rules)
+        run: |
+          chmod +x ./gradlew
+          ./gradlew testDebugUnitTest --no-daemon
+
       - name: Decode keystore from secret
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -64,7 +69,6 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          chmod +x ./gradlew
           ./gradlew assembleRelease --no-daemon
 
       - name: Verify APK signature and confirm NO INTERNET permission
@@ -81,13 +85,20 @@ jobs:
 
       - name: Rename APK for easy download
         run: |
-          cp app/build/outputs/apk/release/app-release.apk CalendarCallMeReminder-v0.1.0-step1.apk
+          cp app/build/outputs/apk/release/app-release.apk CalendarCallMeReminder-v1.0.0.apk
 
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CalendarCallMeReminder-v0.1.0-step1-apk
-          path: CalendarCallMeReminder-v0.1.0-step1.apk
+          name: CalendarCallMeReminder-v1.0.0-apk
+          path: CalendarCallMeReminder-v1.0.0.apk
+          retention-days: 30
+
+      - name: Upload Room schema artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-schema-v1
+          path: app/schemas/
           retention-days: 30
 
       - name: Remove temporary keystore
