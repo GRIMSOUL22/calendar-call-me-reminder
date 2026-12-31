@@ -1,421 +1,325 @@
 package com.calendarcallmereminder.app
 
-import android.Manifest
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.calendarcallmereminder.app.call.CallScheduler
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.calendarcallmereminder.app.call.NotificationHelper
+import com.calendarcallmereminder.app.data.ReminderEngine
+import com.calendarcallmereminder.app.data.db.CallMeDatabase
+import com.calendarcallmereminder.app.data.db.ReminderEntity
+import com.calendarcallmereminder.app.data.model.ReminderSourceType
+import com.calendarcallmereminder.app.data.settings.SettingsRepository
 import com.calendarcallmereminder.app.permissions.PermissionHelper
+import com.calendarcallmereminder.app.ui.screens.AddEditReminderScreen
+import com.calendarcallmereminder.app.ui.screens.CalendarScreen
+import com.calendarcallmereminder.app.ui.screens.HomeScreen
+import com.calendarcallmereminder.app.ui.screens.MissedScreen
+import com.calendarcallmereminder.app.ui.screens.SettingsScreen
 import com.calendarcallmereminder.app.ui.theme.AppBackground
+import com.calendarcallmereminder.app.ui.theme.AppSpacing
+import com.calendarcallmereminder.app.ui.theme.BorderColor
 import com.calendarcallmereminder.app.ui.theme.CalendarCallMeReminderTheme
-import com.calendarcallmereminder.app.ui.theme.CardBorder
 import com.calendarcallmereminder.app.ui.theme.CardSurface
-import com.calendarcallmereminder.app.ui.theme.MainBlue
-import com.calendarcallmereminder.app.ui.theme.MainBlueSoft
-import com.calendarcallmereminder.app.ui.theme.MainText
+import com.calendarcallmereminder.app.ui.theme.DangerRed
+import com.calendarcallmereminder.app.ui.theme.PrimaryBlue
+import com.calendarcallmereminder.app.ui.theme.PrimaryContainerBlue
 import com.calendarcallmereminder.app.ui.theme.SecondaryText
-import com.calendarcallmereminder.app.ui.theme.StatusOkBg
-import com.calendarcallmereminder.app.ui.theme.StatusOkText
-import com.calendarcallmereminder.app.ui.theme.StatusWarnBg
-import com.calendarcallmereminder.app.ui.theme.StatusWarnText
-import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+private enum class AppTab(val label: String, val icon: ImageVector) {
+    HOME("Home", Icons.Outlined.Home),
+    CALENDAR("Calendar", Icons.Outlined.CalendarMonth),
+    MISSED("Missed", Icons.Outlined.NotificationsOff),
+    SETTINGS("Settings", Icons.Outlined.Settings)
+}
+
+private data class EditorState(
+    val existing: ReminderEntity? = null,
+    val sourceType: ReminderSourceType = ReminderSourceType.HOME,
+    val initialDate: LocalDate = LocalDate.now()
+)
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        NotificationHelper.ensureCallChannel(this)
+        NotificationHelper.ensureAllChannels(this)
 
         setContent {
             CalendarCallMeReminderTheme {
-                StepOneTestScreen()
+                CalendarCallMeApp()
             }
         }
     }
 }
 
 @Composable
-private fun StepOneTestScreen() {
+private fun CalendarCallMeApp() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+
+    val database = remember { CallMeDatabase.getInstance(context) }
+    val settingsRepository = remember { SettingsRepository(context) }
+
+    val activeReminders by database.reminderDao().observeActive()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val calendarItems by database.calendarItemDao().observeAll()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val missedItems by database.missedReminderDao().observeAll()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
 
     var permissions by remember { mutableStateOf(PermissionHelper.checkAll(context)) }
-    var scheduledTimeMs by remember { mutableLongStateOf(CallScheduler.getScheduledTestCallTime(context)) }
-    var remainingSeconds by remember { mutableLongStateOf(0L) }
-    var lastResult by remember { mutableStateOf(CallScheduler.getLastCallResult(context)) }
+    var currentTab by remember { mutableStateOf(AppTab.HOME) }
+    var editorState by remember { mutableStateOf<EditorState?>(null) }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) {
-        permissions = PermissionHelper.checkAll(context)
+    // Initial seed + reschedule + phone-off missed detection
+    LaunchedEffect(Unit) {
+        ReminderEngine.syncAndRescheduleAll(context.applicationContext)
     }
 
-    // Re-check permissions and last call result whenever user returns from Settings or Call screen
+    // Refresh permissions whenever returning from Android/OPPO Settings
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 permissions = PermissionHelper.checkAll(context)
-                scheduledTimeMs = CallScheduler.getScheduledTestCallTime(context)
-                lastResult = CallScheduler.getLastCallResult(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Live countdown while a 1-minute test call is scheduled
-    LaunchedEffect(scheduledTimeMs) {
-        while (scheduledTimeMs > 0L) {
-            val leftMs = scheduledTimeMs - System.currentTimeMillis()
-            if (leftMs <= 0L) {
-                remainingSeconds = 0L
-                scheduledTimeMs = 0L
-                break
-            }
-            remainingSeconds = (leftMs + 999L) / 1000L
-            delay(500L)
-        }
+    val missingPermissionCount = remember(permissions) {
+        listOf(
+            permissions.notificationsAllowed,
+            permissions.exactAlarmAllowed,
+            permissions.fullScreenAlertAllowed,
+            permissions.overlayAllowed,
+            permissions.usageAccessAllowed,
+            permissions.batteryUnrestricted
+        ).count { !it }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AppBackground)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Header
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .background(MainBlue, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Call,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column {
-                Text(
-                    text = "Calendar Call Me Reminder",
-                    color = MainText,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Step 1 • Call Screen Test (Offline)",
-                    color = SecondaryText,
-                    fontSize = 13.sp
-                )
-            }
-        }
-
-        // Primary Call Test Card with the ONE button requested
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            color = CardSurface,
-            border = BorderStroke(1.dp, CardBorder),
-            shadowElevation = 2.dp
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text(
-                    text = "Test Incoming Call",
-                    color = MainText,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Tap the button below, then try:\n1. Locking the screen (full screen call)\n2. Going to Home screen (full screen call)\n3. Opening another app (popup with Attend / Decline)",
-                    color = SecondaryText,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp
-                )
-
-                Button(
-                    onClick = {
-                        scheduledTimeMs = CallScheduler.scheduleTestCallInOneMinute(context)
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MainBlue,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Call,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Test call in 1 minute",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+    if (editorState != null) {
+        val state = editorState!!
+        AddEditReminderScreen(
+            existing = state.existing,
+            initialSourceType = state.sourceType,
+            initialDate = state.initialDate,
+            onBack = { editorState = null },
+            onSave = { reminder ->
+                scope.launch {
+                    ReminderEngine.saveReminder(context.applicationContext, reminder)
+                    editorState = null
                 }
+            },
+            onDelete = { id ->
+                scope.launch {
+                    ReminderEngine.deleteReminder(context.applicationContext, id)
+                    editorState = null
+                }
+            }
+        )
+        return
+    }
 
-                if (scheduledTimeMs > 0L && remainingSeconds > 0L) {
-                    val formattedTime = SimpleDateFormat("hh:mm:ss a", Locale.getDefault())
-                        .format(Date(scheduledTimeMs))
-                    Surface(
-                        color = MainBlueSoft,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Test call scheduled for $formattedTime (${remainingSeconds}s left)",
-                            color = MainBlue,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = AppBackground,
+        floatingActionButton = {
+            if (currentTab == AppTab.HOME) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        editorState = EditorState(
+                            existing = null,
+                            sourceType = ReminderSourceType.HOME,
+                            initialDate = LocalDate.now()
+                        )
+                    },
+                    containerColor = PrimaryBlue,
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.height(AppSpacing.FabSize),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(AppSpacing.IconSize)
+                        )
+                    },
+                    text = {
+                        Text(text = "Add", fontWeight = FontWeight.SemiBold)
+                    }
+                )
+            }
+        },
+        bottomBar = {
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier.navigationBarsPadding()
+            ) {
+                HorizontalDivider(color = BorderColor)
+                NavigationBar(
+                    containerColor = CardSurface,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.height(AppSpacing.BottomBarHeight)
+                ) {
+                    AppTab.entries.forEach { tab ->
+                        val selected = currentTab == tab
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { currentTab = tab },
+                            icon = {
+                                if (tab == AppTab.MISSED && missedItems.isNotEmpty()) {
+                                    BadgedBox(
+                                        badge = {
+                                            Badge(containerColor = DangerRed, contentColor = Color.White) {
+                                                Text(missedItems.size.coerceAtMost(99).toString())
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = tab.icon,
+                                            contentDescription = tab.label,
+                                            modifier = Modifier.size(AppSpacing.IconSize)
+                                        )
+                                    }
+                                } else {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.label,
+                                        modifier = Modifier.size(AppSpacing.IconSize)
+                                    )
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = PrimaryBlue,
+                                selectedTextColor = PrimaryBlue,
+                                indicatorColor = PrimaryContainerBlue,
+                                unselectedIconColor = SecondaryText,
+                                unselectedTextColor = SecondaryText
+                            )
                         )
                     }
                 }
-
-                if (!lastResult.isNullOrBlank()) {
-                    Text(
-                        text = "Last test: $lastResult",
-                        color = SecondaryText,
-                        fontSize = 13.sp
-                    )
-                }
             }
         }
-
-        // Permissions Card
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            color = CardSurface,
-            border = BorderStroke(1.dp, CardBorder),
-            shadowElevation = 2.dp
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
         ) {
-            Column(modifier = Modifier.padding(vertical = 14.dp)) {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-                    Text(
-                        text = "Required Permissions (OPPO Android 13)",
-                        color = MainText,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Allow each setting below so calls ring properly when locked, on Home screen, or in another app.",
-                        color = SecondaryText,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
-                    )
-                }
+            when (currentTab) {
+                AppTab.HOME -> HomeScreen(
+                    activeReminders = activeReminders,
+                    missingPermissionCount = missingPermissionCount,
+                    onOpenSettings = { currentTab = AppTab.SETTINGS },
+                    onReminderClick = { reminder ->
+                        editorState = EditorState(
+                            existing = reminder,
+                            sourceType = ReminderSourceType.fromName(reminder.sourceType)
+                        )
+                    }
+                )
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                PermissionRow(
-                    title = "Notifications",
-                    subtitle = "Needed for incoming call popup & alerts",
-                    isAllowed = permissions.notificationsAllowed,
-                    onClick = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !permissions.notificationsAllowed) {
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            PermissionHelper.openNotificationSettings(context)
+                AppTab.CALENDAR -> CalendarScreen(
+                    calendarItems = calendarItems,
+                    activeReminders = activeReminders,
+                    onAddReminderForDate = { date ->
+                        editorState = EditorState(
+                            existing = null,
+                            sourceType = ReminderSourceType.CALENDAR,
+                            initialDate = date
+                        )
+                    },
+                    onEditReminder = { reminder ->
+                        editorState = EditorState(
+                            existing = reminder,
+                            sourceType = ReminderSourceType.fromName(reminder.sourceType)
+                        )
+                    },
+                    onSaveCalendarItem = { item ->
+                        scope.launch {
+                            ReminderEngine.saveCalendarItem(context.applicationContext, item)
+                        }
+                    },
+                    onDeleteCalendarItem = { id ->
+                        scope.launch {
+                            ReminderEngine.deleteCalendarItem(context.applicationContext, id)
                         }
                     }
                 )
-                HorizontalDivider(color = CardBorder)
 
-                PermissionRow(
-                    title = "Exact alarms",
-                    subtitle = "Alarms & reminders — ring at exact minute",
-                    isAllowed = permissions.exactAlarmAllowed,
-                    onClick = { PermissionHelper.openExactAlarmSettings(context) }
-                )
-                HorizontalDivider(color = CardBorder)
-
-                PermissionRow(
-                    title = "Full-screen & banner alert",
-                    subtitle = "Turn ON Banner, Lock screen & Sound",
-                    isAllowed = permissions.fullScreenAlertAllowed,
-                    onClick = { PermissionHelper.openCallChannelSettings(context) }
-                )
-                HorizontalDivider(color = CardBorder)
-
-                PermissionRow(
-                    title = "Display over other apps",
-                    subtitle = "Required for full-screen call on Home screen",
-                    isAllowed = permissions.overlayAllowed,
-                    onClick = { PermissionHelper.openOverlaySettings(context) }
-                )
-                HorizontalDivider(color = CardBorder)
-
-                PermissionRow(
-                    title = "Usage access",
-                    subtitle = "Detects Home screen vs another app",
-                    isAllowed = permissions.usageAccessAllowed,
-                    onClick = { PermissionHelper.openUsageAccessSettings(context) }
-                )
-                HorizontalDivider(color = CardBorder)
-
-                PermissionRow(
-                    title = "Background battery use",
-                    subtitle = "Set to Unrestricted / Don't optimize",
-                    isAllowed = permissions.batteryUnrestricted,
-                    onClick = { PermissionHelper.openBatteryOptimizationSettings(context) }
-                )
-                HorizontalDivider(color = CardBorder)
-
-                PermissionRow(
-                    title = "OPPO Auto-start",
-                    subtitle = "Manual toggle in OPPO app settings",
-                    isAllowed = null,
-                    onClick = { PermissionHelper.openOppoAutoStartSettings(context) }
-                )
-                HorizontalDivider(color = CardBorder)
-
-                PermissionRow(
-                    title = "Install unknown apps",
-                    subtitle = "Needed later for in-app APK updates",
-                    isAllowed = permissions.installUnknownAppsAllowed,
-                    onClick = { PermissionHelper.openInstallUnknownAppsSettings(context) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PermissionRow(
-    title: String,
-    subtitle: String,
-    isAllowed: Boolean?,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    color = MainText,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (isAllowed != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Surface(
-                        color = if (isAllowed) StatusOkBg else StatusWarnBg,
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = if (isAllowed) "Allowed" else "Needed",
-                            color = if (isAllowed) StatusOkText else StatusWarnText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+                AppTab.MISSED -> MissedScreen(
+                    missedItems = missedItems,
+                    onReschedule = { missedId, newMillis ->
+                        scope.launch {
+                            ReminderEngine.rescheduleMissed(context.applicationContext, missedId, newMillis)
+                        }
+                    },
+                    onDelete = { missedId ->
+                        scope.launch {
+                            ReminderEngine.deleteMissed(context.applicationContext, missedId)
+                        }
                     }
-                }
+                )
+
+                AppTab.SETTINGS -> SettingsScreen(
+                    permissions = permissions,
+                    settingsRepository = settingsRepository,
+                    onPermissionsChanged = { permissions = PermissionHelper.checkAll(context) }
+                )
             }
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                color = SecondaryText,
-                fontSize = 12.sp,
-                lineHeight = 16.sp
-            )
-        }
-
-        Spacer(modifier = Modifier.width(10.dp))
-
-        OutlinedButton(
-            onClick = onClick,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, MainBlue),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-            modifier = Modifier.height(36.dp)
-        ) {
-            Text(
-                text = "Open",
-                color = MainBlue,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
         }
     }
 }

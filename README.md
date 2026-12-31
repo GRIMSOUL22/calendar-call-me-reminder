@@ -16,13 +16,13 @@ No login, no server, and **no `INTERNET` permission**.
 ## Fixed App Identity (Keep Same for All Future Updates)
 
 - **App ID (`applicationId`):** `com.calendarcallmereminder.app`
-- **Current Version:** `versionCode = 1`, `versionName = "0.1.0-step1"`
+- **Current Version:** `versionCode = 2`, `versionName = "1.0.0"`
 - **Signing Key:** Stored **only** in GitHub Secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`), never committed to this repo.
 
 ## Build Order Progress
 
 - [x] **Step 1:** Call screen test (1-minute test call: locked screen, home screen, inside another app + permission settings buttons + signed APK workflow)
-- [ ] **Step 2:** Save reminders, retries, missed list
-- [ ] **Step 3:** English voice, snooze (5 / 10 / 15 min), repeat
-- [ ] **Step 4:** Calendar and editable/deletable college dates (5 PM / 7 AM notifications)
-- [ ] **Step 5:** Settings, backup, restore, in-app update
+- [x] **Step 2:** Save reminders (Room DB), retries (5 min, max 3), missed list, reboot/update rescheduling & phone-off detection
+- [x] **Step 3:** English voice (Text-to-Speech), Replay, Stop, Snooze (5 / 10 / 15 min), repeat (once / daily / weekly / custom days)
+- [x] **Step 4:** Calendar month grid and 34 preloaded editable/deletable college dates (5 PM / 7 AM rules, Sunday skip, past-time skip, never recreated after update)
+- [x] **Step 5:** Settings (ringtone, vibration, voice speed, default snooze, permissions), backup, restore, in-app APK update, full Material 3 Blue + White redesign

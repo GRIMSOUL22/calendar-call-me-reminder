@@ -1,0 +1,377 @@
+package com.calendarcallmereminder.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.calendarcallmereminder.app.data.db.ReminderEntity
+import com.calendarcallmereminder.app.data.model.RepeatType
+import com.calendarcallmereminder.app.domain.RepeatCalculator
+import com.calendarcallmereminder.app.ui.components.AppCard
+import com.calendarcallmereminder.app.ui.components.EmptyStateCard
+import com.calendarcallmereminder.app.ui.components.SectionHeader
+import com.calendarcallmereminder.app.ui.components.StatusChip
+import com.calendarcallmereminder.app.ui.components.formatDateFull
+import com.calendarcallmereminder.app.ui.components.formatMillisDateTime
+import com.calendarcallmereminder.app.ui.components.formatMillisTime
+import com.calendarcallmereminder.app.ui.theme.AppSpacing
+import com.calendarcallmereminder.app.ui.theme.AppTextStyles
+import com.calendarcallmereminder.app.ui.theme.PrimaryBlue
+import com.calendarcallmereminder.app.ui.theme.PrimaryContainerBlue
+import com.calendarcallmereminder.app.ui.theme.SecondaryText
+import com.calendarcallmereminder.app.ui.theme.WarningBg
+import com.calendarcallmereminder.app.ui.theme.WarningText
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+
+@Composable
+fun HomeScreen(
+    activeReminders: List<ReminderEntity>,
+    missingPermissionCount: Int,
+    onOpenSettings: () -> Unit,
+    onReminderClick: (ReminderEntity) -> Unit
+) {
+    val today = remember { LocalDate.now() }
+    val greeting = remember {
+        when (LocalTime.now().hour) {
+            in 0..11 -> "Good morning"
+            in 12..16 -> "Good afternoon"
+            else -> "Good evening"
+        }
+    }
+
+    val sorted = remember(activeReminders) {
+        activeReminders.sortedBy { it.nextRetryAtMillis ?: it.scheduledAtMillis }
+    }
+    val nextReminder = sorted.firstOrNull()
+    val todayReminders = remember(sorted, today) {
+        sorted.filter { r ->
+            val due = r.nextRetryAtMillis ?: r.scheduledAtMillis
+            Instant.ofEpochMilli(due).atZone(ZoneId.systemDefault()).toLocalDate() == today
+        }
+    }
+    val upcomingReminders = remember(sorted, today) {
+        sorted.filter { r ->
+            val due = r.nextRetryAtMillis ?: r.scheduledAtMillis
+            Instant.ofEpochMilli(due).atZone(ZoneId.systemDefault()).toLocalDate().isAfter(today)
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = AppSpacing.ScreenSide,
+            end = AppSpacing.ScreenSide,
+            top = 16.dp,
+            bottom = 104.dp // room for FAB
+        ),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.CardGap)
+    ) {
+        // Greeting + Date header
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(text = greeting, style = AppTextStyles.ScreenTitle)
+                Text(
+                    text = formatDateFull(today),
+                    style = AppTextStyles.Body,
+                    color = SecondaryText
+                )
+            }
+        }
+
+        // Small warning banner if any permission is missing
+        if (missingPermissionCount > 0) {
+            item {
+                AppCard(
+                    containerColor = WarningBg,
+                    borderColor = WarningText.copy(alpha = 0.25f),
+                    onClick = onOpenSettings,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.WarningAmber,
+                            contentDescription = null,
+                            tint = WarningText,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = if (missingPermissionCount == 1) {
+                                "1 permission needs attention. Tap to open Settings."
+                            } else {
+                                "$missingPermissionCount permissions need attention. Tap to open Settings."
+                            },
+                            color = WarningText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Next Reminder Hero Card (Primary background, white text)
+        item {
+            Spacer(modifier = Modifier.height(4.dp))
+            if (nextReminder != null) {
+                NextReminderHeroCard(
+                    reminder = nextReminder,
+                    onClick = { onReminderClick(nextReminder) }
+                )
+            } else {
+                EmptyStateCard(
+                    icon = Icons.Outlined.Alarm,
+                    title = "No upcoming reminders",
+                    subtitle = "Tap + Add to schedule your first call reminder."
+                )
+            }
+        }
+
+        // Today section
+        if (todayReminders.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(12.dp))
+                SectionHeader(title = "Today (${todayReminders.size})")
+            }
+            items(todayReminders, key = { "today_${it.id}" }) { reminder ->
+                ReminderListCard(
+                    reminder = reminder,
+                    isToday = true,
+                    onClick = { onReminderClick(reminder) }
+                )
+            }
+        }
+
+        // Upcoming section
+        if (upcomingReminders.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(12.dp))
+                SectionHeader(title = "Upcoming (${upcomingReminders.size})")
+            }
+            items(upcomingReminders, key = { "up_${it.id}" }) { reminder ->
+                ReminderListCard(
+                    reminder = reminder,
+                    isToday = false,
+                    onClick = { onReminderClick(reminder) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NextReminderHeroCard(
+    reminder: ReminderEntity,
+    onClick: () -> Unit
+) {
+    val dueMillis = reminder.nextRetryAtMillis ?: reminder.scheduledAtMillis
+    val repeatSummary = RepeatCalculator.formatRepeatSummary(
+        RepeatType.fromName(reminder.repeatType),
+        reminder.repeatDaysMask
+    )
+
+    AppCard(
+        containerColor = PrimaryBlue,
+        borderColor = PrimaryBlue,
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Next reminder",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Surface(
+                color = Color.White.copy(alpha = 0.18f),
+                shape = RoundedCornerShape(50)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (reminder.callStyle) Icons.Outlined.Call else Icons.Outlined.Notifications,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (reminder.callStyle) "Call" else "Notify",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = formatMillisDateTime(dueMillis),
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+            text = reminder.title,
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        if (reminder.note.isNotBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = reminder.note,
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 14.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Repeat,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = if (reminder.nextRetryAtMillis != null) {
+                    "Retry ${reminder.retryCount}/3 • $repeatSummary"
+                } else {
+                    repeatSummary
+                },
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+fun ReminderListCard(
+    reminder: ReminderEntity,
+    isToday: Boolean,
+    onClick: () -> Unit
+) {
+    val dueMillis = reminder.nextRetryAtMillis ?: reminder.scheduledAtMillis
+    val repeatSummary = RepeatCalculator.formatRepeatSummary(
+        RepeatType.fromName(reminder.repeatType),
+        reminder.repeatDaysMask
+    )
+
+    AppCard(onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = if (isToday) formatMillisTime(dueMillis) else formatMillisDateTime(dueMillis),
+                    style = AppTextStyles.ReminderTime,
+                    fontSize = if (isToday) 20.sp else 16.sp
+                )
+                Text(
+                    text = reminder.title,
+                    style = AppTextStyles.CardTitle,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (reminder.note.isNotBlank()) {
+                    Text(
+                        text = reminder.note,
+                        style = AppTextStyles.Body,
+                        color = SecondaryText,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Icon(
+                imageVector = if (reminder.callStyle) Icons.Outlined.Call else Icons.Outlined.Notifications,
+                contentDescription = null,
+                tint = PrimaryBlue,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusChip(
+                text = if (reminder.callStyle) "Call style" else "Notification",
+                backgroundColor = PrimaryContainerBlue,
+                contentColor = PrimaryBlue
+            )
+            StatusChip(
+                text = repeatSummary,
+                backgroundColor = Color(0xFFF1F5F9),
+                contentColor = SecondaryText
+            )
+            if (reminder.nextRetryAtMillis != null) {
+                StatusChip(
+                    text = "Retry ${reminder.retryCount}/3",
+                    backgroundColor = WarningBg,
+                    contentColor = WarningText
+                )
+            }
+        }
+    }
+}
