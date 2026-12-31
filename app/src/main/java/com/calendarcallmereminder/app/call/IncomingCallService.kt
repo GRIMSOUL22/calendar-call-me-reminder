@@ -1,6 +1,5 @@
 package com.calendarcallmereminder.app.call
 
-import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -10,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -23,10 +23,19 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import androidx.core.app.NotificationCompat
+import com.calendarcallmereminder.app.MainActivity
 import com.calendarcallmereminder.app.R
+import com.calendarcallmereminder.app.data.ReminderEngine
+import com.calendarcallmereminder.app.data.model.MissedReason
+import com.calendarcallmereminder.app.data.settings.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -41,7 +50,9 @@ enum class ActiveCallPhase {
 
 data class ActiveCallState(
     val phase: ActiveCallPhase = ActiveCallPhase.IDLE,
+    val reminderId: Long = CallConstants.TEST_REMINDER_ID,
     val title: String = "Test Reminder Call",
+    val note: String = "",
     val screenStateLabel: String = ""
 )
 
@@ -58,14 +69,20 @@ class IncomingCallService : Service() {
         }
     }
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val handler = Handler(Looper.getMainLooper())
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private var partialWakeLock: PowerManager.WakeLock? = null
     private var screenWakeLock: PowerManager.WakeLock? = null
 
+    private var activeReminderId: Long = CallConstants.TEST_REMINDER_ID
+    private var activeTitle: String = "Test Reminder Call"
+    private var activeNote: String = ""
+    private var handledTerminalAction = false
+
     private val timeoutRunnable = Runnable {
-        finishCall(ActiveCallPhase.TIMED_OUT, "No answer (stopped after 1 minute)")
+        handleUnanswered(ActiveCallPhase.TIMED_OUT, MissedReason.NO_ANSWER, "No answer (stopped after 1 minute)")
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -73,43 +90,54 @@ class IncomingCallService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             CallConstants.ACTION_START_CALL -> {
-                val title = intent.getStringExtra(CallConstants.EXTRA_TITLE) ?: "Test Reminder Call"
-                startRinging(title)
+                val reminderId = intent.getLongExtra(CallConstants.EXTRA_REMINDER_ID, CallConstants.TEST_REMINDER_ID)
+                val title = intent.getStringExtra(CallConstants.EXTRA_TITLE) ?: "Reminder Call"
+                val note = intent.getStringExtra(CallConstants.EXTRA_NOTE) ?: ""
+                startRinging(reminderId, title, note)
             }
 
             CallConstants.ACTION_ATTEND_CALL -> {
-                finishCall(ActiveCallPhase.ATTENDED, "Attended")
+                handleAttended()
             }
 
             CallConstants.ACTION_DECLINE_CALL -> {
-                finishCall(ActiveCallPhase.DECLINED, "Declined")
+                handleUnanswered(ActiveCallPhase.DECLINED, MissedReason.DECLINED, "Declined")
             }
 
             CallConstants.ACTION_TIMEOUT_CALL -> {
-                finishCall(ActiveCallPhase.TIMED_OUT, "No answer (stopped after 1 minute)")
+                handleUnanswered(ActiveCallPhase.TIMED_OUT, MissedReason.NO_ANSWER, "No answer (stopped after 1 minute)")
             }
 
-            else -> {
-                stopSelf()
+            CallConstants.ACTION_SNOOZE_CALL -> {
+                val minutes = intent.getIntExtra(CallConstants.EXTRA_SNOOZE_MINUTES, 5)
+                handleSnooze(minutes)
             }
+
+            else -> stopSelf()
         }
         return START_NOT_STICKY
     }
 
-    private fun startRinging(title: String) {
-        NotificationHelper.ensureCallChannel(this)
+    private fun startRinging(reminderId: Long, title: String, note: String) {
+        NotificationHelper.ensureAllChannels(this)
+        handledTerminalAction = false
+        activeReminderId = reminderId
+        activeTitle = title
+        activeNote = note
 
         val phoneState = ForegroundDetector.detect(this)
         val screenLabel = when (phoneState) {
             PhoneScreenState.LOCKED_OR_OFF -> "Screen off / locked"
             PhoneScreenState.HOME_SCREEN -> "Home screen"
-            PhoneScreenState.OUR_APP -> "Inside Calendar Call Me Reminder"
+            PhoneScreenState.OUR_APP -> "Inside app"
             PhoneScreenState.OTHER_APP -> "Using another app"
         }
 
         _callState.value = ActiveCallState(
             phase = ActiveCallPhase.RINGING,
+            reminderId = reminderId,
             title = title,
+            note = note,
             screenStateLabel = screenLabel
         )
 
@@ -119,7 +147,9 @@ class IncomingCallService : Service() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(CallConstants.EXTRA_REMINDER_ID, reminderId)
             putExtra(CallConstants.EXTRA_TITLE, title)
+            putExtra(CallConstants.EXTRA_NOTE, note)
             putExtra(CallConstants.EXTRA_OPENED_FROM_ATTEND, false)
         }
         val fullScreenPendingIntent = PendingIntent.getActivity(
@@ -133,7 +163,9 @@ class IncomingCallService : Service() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(CallConstants.EXTRA_REMINDER_ID, reminderId)
             putExtra(CallConstants.EXTRA_TITLE, title)
+            putExtra(CallConstants.EXTRA_NOTE, note)
             putExtra(CallConstants.EXTRA_OPENED_FROM_ATTEND, true)
         }
         val attendPendingIntent = PendingIntent.getActivity(
@@ -153,7 +185,7 @@ class IncomingCallService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val attendLabel = coloredLabel("Attend", 0xFF16A34A.toInt())
+        val attendLabel = coloredLabel("Attend", 0xFF15803D.toInt())
         val declineLabel = coloredLabel("Decline", 0xFFDC2626.toInt())
 
         val notification = NotificationCompat.Builder(this, CallConstants.CALL_CHANNEL_ID)
@@ -184,8 +216,9 @@ class IncomingCallService : Service() {
             startForeground(CallConstants.CALL_NOTIFICATION_ID, notification)
         }
 
-        // Launch full-screen call activity directly for locked screen, home screen, or own app.
-        // When another app is open, keep ONLY the high-priority top popup notification.
+        // Preserve exact Step 1 behavior verified on OPPO CPH2251 Android 13:
+        // Locked/off, Home screen, or inside our app -> launch full screen call.
+        // Using another app -> stay strictly as heads-up popup notification with Attend/Decline.
         val shouldLaunchFullScreen = phoneState == PhoneScreenState.LOCKED_OR_OFF ||
             phoneState == PhoneScreenState.HOME_SCREEN ||
             phoneState == PhoneScreenState.OUR_APP
@@ -196,39 +229,125 @@ class IncomingCallService : Service() {
                 try {
                     startActivity(fullScreenIntent)
                 } catch (_: Exception) {
-                    // Fallback: fullScreenIntent on the notification will handle launch
+                    // Notification fullScreenIntent acts as fallback
                 }
             }
         }
 
-        startRingtone()
-        startVibration()
+        val settings = SettingsRepository(this).getCurrent()
+        startRingtone(settings.ringtoneUri)
+        if (settings.vibrationEnabled) {
+            startVibration()
+        }
 
         handler.removeCallbacks(timeoutRunnable)
         handler.postDelayed(timeoutRunnable, CallConstants.CALL_RING_TIMEOUT_MS)
     }
 
-    private fun finishCall(targetPhase: ActiveCallPhase, summary: String) {
+    private fun handleAttended() {
+        if (handledTerminalAction) return
+        handledTerminalAction = true
+
         handler.removeCallbacks(timeoutRunnable)
         stopRingtone()
         stopVibration()
 
         val timeText = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-        val prevState = _callState.value
-        val modeNote = if (prevState.screenStateLabel.isNotBlank()) {
-            " (${prevState.screenStateLabel})"
+        CallScheduler.saveLastCallResult(this, "Attended at $timeText")
+
+        val prev = _callState.value
+        _callState.value = prev.copy(phase = ActiveCallPhase.ATTENDED)
+
+        clearForegroundAndNotification()
+        releaseWakeLocks()
+
+        val remId = activeReminderId
+        if (remId > 0L) {
+            serviceScope.launch {
+                ReminderEngine.handleCallAttended(applicationContext, remId)
+                stopSelf()
+            }
         } else {
-            ""
+            stopSelf()
         }
-        CallScheduler.saveLastCallResult(this, "$summary at $timeText$modeNote")
+    }
 
-        _callState.value = prevState.copy(phase = targetPhase)
+    private fun handleUnanswered(targetPhase: ActiveCallPhase, reason: MissedReason, summary: String) {
+        if (handledTerminalAction) return
+        handledTerminalAction = true
 
+        handler.removeCallbacks(timeoutRunnable)
+        stopRingtone()
+        stopVibration()
+
+        val timeText = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+        CallScheduler.saveLastCallResult(this, "$summary at $timeText")
+
+        val prev = _callState.value
+        _callState.value = prev.copy(phase = targetPhase)
+
+        clearForegroundAndNotification()
+        releaseWakeLocks()
+
+        val remId = activeReminderId
+        val title = activeTitle
+        if (remId > 0L) {
+            serviceScope.launch {
+                val statusMsg = ReminderEngine.handleUnansweredOrDeclined(applicationContext, remId, reason)
+                postRetryStatusNotification(title, statusMsg)
+                stopSelf()
+            }
+        } else {
+            stopSelf()
+        }
+    }
+
+    private fun handleSnooze(minutes: Int) {
+        handler.removeCallbacks(timeoutRunnable)
+        stopRingtone()
+        stopVibration()
+        clearForegroundAndNotification()
+        releaseWakeLocks()
+
+        val remId = activeReminderId
+        val title = activeTitle
+        val note = activeNote
+        serviceScope.launch {
+            ReminderEngine.handleSnooze(applicationContext, remId, minutes, title, note)
+            postRetryStatusNotification(title, "Snoozed for $minutes minutes")
+            stopSelf()
+        }
+    }
+
+    private fun clearForegroundAndNotification() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.cancel(CallConstants.CALL_NOTIFICATION_ID)
         stopForeground(STOP_FOREGROUND_REMOVE)
-        releaseWakeLocks()
-        stopSelf()
+    }
+
+    private fun postRetryStatusNotification(title: String, message: String) {
+        NotificationHelper.ensureRetryInfoChannel(this)
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            this,
+            9001,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, CallConstants.RETRY_INFO_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_call)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .setColor(0xFF1D4ED8.toInt())
+            .build()
+        getSystemService(NotificationManager::class.java).notify(
+            90_000 + (System.currentTimeMillis().toInt() and 0xFFF),
+            notification
+        )
     }
 
     private fun acquireWakeLocks(wakeScreen: Boolean) {
@@ -257,23 +376,18 @@ class IncomingCallService : Service() {
     }
 
     private fun releaseWakeLocks() {
-        try {
-            if (screenWakeLock?.isHeld == true) screenWakeLock?.release()
-        } catch (_: Exception) {
-        }
-        try {
-            if (partialWakeLock?.isHeld == true) partialWakeLock?.release()
-        } catch (_: Exception) {
-        }
+        runCatching { if (screenWakeLock?.isHeld == true) screenWakeLock?.release() }
+        runCatching { if (partialWakeLock?.isHeld == true) partialWakeLock?.release() }
     }
 
-    private fun startRingtone() {
+    private fun startRingtone(customUriString: String?) {
         stopRingtone()
-        val uris = listOfNotNull(
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        )
+        val uris = buildList {
+            customUriString?.takeIf { it.isNotBlank() }?.let { add(Uri.parse(it)) }
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.let { add(it) }
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.let { add(it) }
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.let { add(it) }
+        }
         for (uri in uris) {
             try {
                 val player = MediaPlayer().apply {
@@ -291,19 +405,18 @@ class IncomingCallService : Service() {
                 mediaPlayer = player
                 return
             } catch (_: Exception) {
-                // Try the next default system sound URI
+                // Fall back to next URI
             }
         }
     }
 
     private fun stopRingtone() {
-        try {
+        runCatching {
             mediaPlayer?.let {
                 if (it.isPlaying) it.stop()
                 it.reset()
                 it.release()
             }
-        } catch (_: Exception) {
         }
         mediaPlayer = null
     }
@@ -311,8 +424,7 @@ class IncomingCallService : Service() {
     private fun startVibration() {
         stopVibration()
         val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vm = getSystemService(VibratorManager::class.java)
-            vm.defaultVibrator
+            getSystemService(VibratorManager::class.java).defaultVibrator
         } else {
             @Suppress("DEPRECATION")
             getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
@@ -330,10 +442,7 @@ class IncomingCallService : Service() {
     }
 
     private fun stopVibration() {
-        try {
-            vibrator?.cancel()
-        } catch (_: Exception) {
-        }
+        runCatching { vibrator?.cancel() }
         vibrator = null
     }
 
@@ -348,6 +457,7 @@ class IncomingCallService : Service() {
         stopRingtone()
         stopVibration()
         releaseWakeLocks()
+        serviceScope.cancel()
         super.onDestroy()
     }
 }
