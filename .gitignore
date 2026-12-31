@@ -12,3 +12,5 @@ captures
 *.jks
 *.b64
 key-info.txt
+# Bundled into the APK during GitHub Actions build (keeps repo small)
+/app/src/main/assets/model-en-us/

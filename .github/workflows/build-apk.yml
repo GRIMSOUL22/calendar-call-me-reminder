@@ -50,7 +50,37 @@ jobs:
             exit 1
           fi
 
-      - name: Run JVM unit tests (repeat, retry, college notification rules)
+      - name: Cache & bundle small offline Vosk English model into APK assets
+        id: vosk_cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/vosk-model-small-en-us-0.15.zip
+          key: vosk-model-small-en-us-0.15-v1
+
+      - name: Download & unpack Vosk model into app/src/main/assets/model-en-us
+        run: |
+          ZIP_PATH="/tmp/vosk-model-small-en-us-0.15.zip"
+          MODEL_URL="https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
+          TARGET_DIR="app/src/main/assets/model-en-us"
+
+          if [ ! -s "$ZIP_PATH" ]; then
+            curl -fSL --retry 3 -o "$ZIP_PATH" "$MODEL_URL"
+          fi
+
+          rm -rf "$TARGET_DIR" /tmp/vosk-extract
+          mkdir -p /tmp/vosk-extract "$TARGET_DIR"
+          unzip -q "$ZIP_PATH" -d /tmp/vosk-extract
+          cp -r /tmp/vosk-extract/vosk-model-small-en-us-0.15/* "$TARGET_DIR/"
+          printf '%s' "vosk-model-small-en-us-0.15" > "$TARGET_DIR/uuid"
+          rm -rf /tmp/vosk-extract
+
+          test -f "$TARGET_DIR/am/final.mdl"
+          test -f "$TARGET_DIR/conf/model.conf"
+          test -f "$TARGET_DIR/uuid"
+          echo "Bundled Vosk model size:"
+          du -sh "$TARGET_DIR"
+
+      - name: Run JVM unit tests (repeat, retry, college notification, voice commands)
         run: |
           chmod +x ./gradlew
           ./gradlew testDebugUnitTest --no-daemon
@@ -71,27 +101,35 @@ jobs:
         run: |
           ./gradlew assembleRelease --no-daemon
 
-      - name: Verify APK signature and confirm NO INTERNET permission
+      - name: Verify APK signature, bundled Vosk model, and NO INTERNET permission
         run: |
           APK_PATH="app/build/outputs/apk/release/app-release.apk"
           test -f "$APK_PATH"
           BUILD_TOOLS_DIR="$(ls -d "$ANDROID_SDK_ROOT/build-tools/"* | sort -V | tail -n 1)"
           "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$APK_PATH"
+
           if "$BUILD_TOOLS_DIR/aapt2" dump permissions "$APK_PATH" | grep -q "android.permission.INTERNET"; then
             echo "::error::APK unexpectedly contains android.permission.INTERNET!"
             exit 1
           fi
-          echo "Verified: signed properly and NO INTERNET permission."
+
+          if ! unzip -l "$APK_PATH" | grep -q "assets/model-en-us/am/final.mdl"; then
+            echo "::error::APK is missing bundled Vosk model assets/model-en-us/am/final.mdl!"
+            exit 1
+          fi
+
+          echo "Verified: signed properly, bundled Vosk model present, and NO INTERNET permission."
+          ls -lh "$APK_PATH"
 
       - name: Rename APK for easy download
         run: |
-          cp app/build/outputs/apk/release/app-release.apk CalendarCallMeReminder-v1.0.2.apk
+          cp app/build/outputs/apk/release/app-release.apk CalendarCallMeReminder-v1.1.0.apk
 
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CalendarCallMeReminder-v1.0.2-apk
-          path: CalendarCallMeReminder-v1.0.2.apk
+          name: CalendarCallMeReminder-v1.1.0-apk
+          path: CalendarCallMeReminder-v1.1.0.apk
           retention-days: 30
 
       - name: Upload Room schema artifact

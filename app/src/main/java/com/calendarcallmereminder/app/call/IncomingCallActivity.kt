@@ -36,6 +36,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.Stop
@@ -51,9 +53,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,13 +65,17 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.calendarcallmereminder.app.data.ReminderEngine
 import com.calendarcallmereminder.app.data.settings.SettingsRepository
+import com.calendarcallmereminder.app.domain.VoiceCommand
 import com.calendarcallmereminder.app.tts.ReminderSpeaker
 import com.calendarcallmereminder.app.ui.theme.AppSpacing
 import com.calendarcallmereminder.app.ui.theme.CalendarCallMeReminderTheme
@@ -75,6 +83,9 @@ import com.calendarcallmereminder.app.ui.theme.DangerRed
 import com.calendarcallmereminder.app.ui.theme.PrimaryBlue
 import com.calendarcallmereminder.app.ui.theme.PrimaryBlueDark
 import com.calendarcallmereminder.app.ui.theme.SuccessGreen
+import com.calendarcallmereminder.app.voice.OfflineVoiceCommandController
+import com.calendarcallmereminder.app.voice.VoiceListenPhase
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class IncomingCallActivity : ComponentActivity() {
@@ -378,6 +389,7 @@ private fun AfterAttendVoiceScreen(
     onDone: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val settings = remember { SettingsRepository(context).getCurrent() }
     val speaker = remember { ReminderSpeaker(context, settings.voiceSpeed) }
     val isSpeaking by speaker.isSpeaking.collectAsStateWithLifecycle()
@@ -385,14 +397,74 @@ private fun AfterAttendVoiceScreen(
         if (note.isNotBlank()) "Reminder: $title. $note" else "Reminder: $title."
     }
 
-    var snoozedBanner by remember { mutableStateOf<String?>(null) }
+    var speakTrigger by remember { mutableIntStateOf(0) }
+    var actionBanner by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(spokenText) {
+    val currentOnSnooze by rememberUpdatedState(onSnooze)
+    val currentOnDone by rememberUpdatedState(onDone)
+
+    val voiceController = remember {
+        OfflineVoiceCommandController(context) { command ->
+            when (command) {
+                is VoiceCommand.Snooze -> {
+                    speaker.stop()
+                    actionBanner = "Heard: Snooze ${command.minutes} min"
+                    currentOnSnooze(command.minutes)
+                }
+
+                VoiceCommand.Repeat -> {
+                    actionBanner = "Heard: Repeat"
+                    speakTrigger++
+                }
+
+                VoiceCommand.Done -> {
+                    speaker.stop()
+                    actionBanner = "Heard: Done"
+                    currentOnDone()
+                }
+            }
+        }
+    }
+    val voiceState by voiceController.state.collectAsStateWithLifecycle()
+
+    // Speak reminder aloud, then automatically start offline Vosk listening for 15 seconds.
+    // Never requests microphone permission here (only requested inside Settings).
+    LaunchedEffect(spokenText, speakTrigger) {
+        voiceController.stopListening()
         speaker.speak(spokenText)
+
+        // Wait up to 3s for TTS to start speaking
+        var waitedMs = 0L
+        while (!speaker.isSpeaking.value && waitedMs < 3000L) {
+            delay(100L)
+            waitedMs += 100L
+        }
+
+        // Wait until TTS finishes (capped at 20s safety limit)
+        var speakingWaitMs = 0L
+        while (speaker.isSpeaking.value && speakingWaitMs < 20_000L) {
+            delay(120L)
+            speakingWaitMs += 120L
+        }
+
+        // Brief pause after speaker finishes so tail echo isn't heard as a command
+        delay(350L)
+        voiceController.startListening()
     }
 
-    DisposableEffect(Unit) {
-        onDispose { speaker.shutdown() }
+    // Immediately stop microphone whenever screen goes to background or closes
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
+                voiceController.stopListening()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            voiceController.release()
+            speaker.shutdown()
+        }
     }
 
     Box(
@@ -406,15 +478,15 @@ private fun AfterAttendVoiceScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Box(
                 modifier = Modifier
-                    .size(84.dp)
+                    .size(80.dp)
                     .background(Color.White.copy(alpha = 0.2f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
@@ -422,7 +494,7 @@ private fun AfterAttendVoiceScreen(
                     imageVector = Icons.Filled.VolumeUp,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(42.dp)
                 )
             }
 
@@ -459,13 +531,26 @@ private fun AfterAttendVoiceScreen(
                 }
             }
 
+            // Offline Vosk voice command listening indicator
+            VoiceListeningCard(
+                phase = voiceState.phase,
+                remainingSeconds = voiceState.remainingSeconds,
+                lastHeard = voiceState.lastHeard,
+                errorMessage = voiceState.errorMessage,
+                actionBanner = actionBanner
+            )
+
             // Replay & Stop buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Button(
-                    onClick = { speaker.speak(spokenText) },
+                    onClick = {
+                        voiceController.stopListening()
+                        actionBanner = null
+                        speakTrigger++
+                    },
                     shape = RoundedCornerShape(AppSpacing.ButtonRadius),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.White,
@@ -482,7 +567,10 @@ private fun AfterAttendVoiceScreen(
                 }
 
                 OutlinedButton(
-                    onClick = { speaker.stop() },
+                    onClick = {
+                        voiceController.stopListening()
+                        speaker.stop()
+                    },
                     shape = RoundedCornerShape(AppSpacing.ButtonRadius),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
@@ -532,8 +620,9 @@ private fun AfterAttendVoiceScreen(
                             val isDefault = mins == settings.defaultSnoozeMinutes
                             Button(
                                 onClick = {
+                                    voiceController.stopListening()
                                     speaker.stop()
-                                    snoozedBanner = "Snoozed for $mins minutes"
+                                    actionBanner = "Snoozed for $mins minutes"
                                     onSnooze(mins)
                                 },
                                 shape = RoundedCornerShape(AppSpacing.ButtonRadius),
@@ -556,17 +645,14 @@ private fun AfterAttendVoiceScreen(
                             }
                         }
                     }
-
-                    if (snoozedBanner != null) {
-                        Text(text = snoozedBanner!!, color = Color.White, fontSize = 13.sp)
-                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             Button(
                 onClick = {
+                    voiceController.stopListening()
                     speaker.stop()
                     onDone()
                 },
@@ -580,6 +666,108 @@ private fun AfterAttendVoiceScreen(
                     .defaultMinSize(minHeight = AppSpacing.ButtonHeight)
             ) {
                 Text("Done", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceListeningCard(
+    phase: VoiceListenPhase,
+    remainingSeconds: Int,
+    lastHeard: String,
+    errorMessage: String?,
+    actionBanner: String?
+) {
+    val isListening = phase == VoiceListenPhase.LISTENING
+    val pulse = rememberInfiniteTransition(label = "micPulse")
+    val micScale by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = if (isListening) 1.18f else 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 650),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "micScale"
+    )
+
+    val headline = when {
+        actionBanner != null -> actionBanner
+        phase == VoiceListenPhase.PREPARING -> "Starting offline mic..."
+        phase == VoiceListenPhase.LISTENING -> "Listening... (${remainingSeconds}s left)"
+        phase == VoiceListenPhase.TIMEOUT -> "Mic stopped after 15 seconds"
+        phase == VoiceListenPhase.PERMISSION_MISSING -> "Voice commands off"
+        phase == VoiceListenPhase.ERROR -> errorMessage ?: "Voice commands unavailable"
+        else -> "Voice commands ready"
+    }
+
+    val subtext = when (phase) {
+        VoiceListenPhase.LISTENING -> "Say: \"snooze 5\", \"snooze 10\", \"snooze 15\", \"repeat\", or \"done\""
+        VoiceListenPhase.PERMISSION_MISSING -> "Allow Microphone in Settings to use voice commands. Buttons work anytime."
+        VoiceListenPhase.TIMEOUT -> "Tap Replay to listen again, or use the buttons below."
+        VoiceListenPhase.ERROR -> "Use the buttons below anytime."
+        else -> "Offline • Say: \"snooze 5/10/15\", \"repeat\", \"done\""
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (isListening) SuccessGreen.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.12f),
+        border = BorderStroke(
+            1.dp,
+            if (isListening) Color(0xFF86EFAC) else Color.White.copy(alpha = 0.2f)
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .scale(if (isListening) micScale else 1f)
+                    .background(
+                        if (isListening) SuccessGreen else Color.White.copy(alpha = 0.2f),
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (phase == VoiceListenPhase.PERMISSION_MISSING || phase == VoiceListenPhase.TIMEOUT || phase == VoiceListenPhase.ERROR) {
+                        Icons.Filled.MicOff
+                    } else {
+                        Icons.Filled.Mic
+                    },
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = headline,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = subtext,
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
+                if (lastHeard.isNotBlank() && isListening) {
+                    Text(
+                        text = "Heard: \"$lastHeard\"",
+                        color = Color(0xFFBBF7D0),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
     }

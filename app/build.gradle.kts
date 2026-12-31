@@ -22,8 +22,12 @@ android {
         applicationId = "com.calendarcallmereminder.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.0.2"
+        versionCode = 5
+        versionName = "1.1.0"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
 
         vectorDrawables {
             useSupportLibrary = true
@@ -104,6 +108,12 @@ dependencies {
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
+
+    // Offline speech recognition (Vosk) — zero INTERNET permission
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation("com.alphacephei:vosk-android:0.3.75") {
+        exclude(group = "net.java.dev.jna", module = "jna")
+    }
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 

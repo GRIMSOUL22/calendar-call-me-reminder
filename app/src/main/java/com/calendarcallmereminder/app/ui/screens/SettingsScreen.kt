@@ -111,6 +111,17 @@ fun SettingsScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { onPermissionsChanged() }
 
+    val microphonePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        onPermissionsChanged()
+        statusBanner = if (granted) {
+            "Microphone enabled for offline voice commands after Attend." to false
+        } else {
+            "Microphone permission denied. You can enable it in App Info if you want voice commands." to true
+        }
+    }
+
     val ringtonePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -418,6 +429,19 @@ fun SettingsScreen(
                     subtitle = "Allow auto-launch in OPPO app settings",
                     isAllowed = null,
                     onClick = { PermissionHelper.openOppoAutoStartSettings(context) }
+                )
+                HorizontalDivider(color = BorderColor)
+                PermissionSettingRow(
+                    title = "Microphone (voice commands)",
+                    subtitle = "Offline commands after Attend (never asked during a call)",
+                    isAllowed = permissions.microphoneAllowed,
+                    onClick = {
+                        if (!permissions.microphoneAllowed) {
+                            microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            PermissionHelper.openAppDetails(context)
+                        }
+                    }
                 )
                 HorizontalDivider(color = BorderColor)
                 PermissionSettingRow(

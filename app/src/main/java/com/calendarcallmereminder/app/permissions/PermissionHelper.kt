@@ -23,6 +23,7 @@ data class PermissionStatus(
     val overlayAllowed: Boolean,
     val usageAccessAllowed: Boolean,
     val batteryUnrestricted: Boolean,
+    val microphoneAllowed: Boolean,
     val installUnknownAppsAllowed: Boolean
 )
 
@@ -61,6 +62,11 @@ object PermissionHelper {
         val powerManager = context.getSystemService(PowerManager::class.java)
         val batteryUnrestricted = powerManager.isIgnoringBatteryOptimizations(context.packageName)
 
+        val microphoneAllowed = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+
         val installUnknownAppsAllowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.packageManager.canRequestPackageInstalls()
         } else {
@@ -74,6 +80,7 @@ object PermissionHelper {
             overlayAllowed = overlayAllowed,
             usageAccessAllowed = usageAccessAllowed,
             batteryUnrestricted = batteryUnrestricted,
+            microphoneAllowed = microphoneAllowed,
             installUnknownAppsAllowed = installUnknownAppsAllowed
         )
     }
