@@ -1,1 +1,28 @@
-# calendar-call-me-reminder
+# Calendar Call Me Reminder
+
+Personal offline Android reminder app (Kotlin + Jetpack Compose) for **OPPO CPH2251 (Android 13)**.
+No login, no server, and **no `INTERNET` permission**.
+
+## Blueprint
+
+- Original blueprint saved at [`docs/CallMe_Reminder_Blueprint.pdf`](docs/CallMe_Reminder_Blueprint.pdf)
+
+## Agreed Changes & Additions to the Blueprint
+
+1. **App name on phone:** `Calendar Call Me Reminder` (used instead of "CallMe Reminder" in the blueprint).
+2. **Snooze on voice screen:** After pressing **Attend**, the voice screen will include **Snooze 5 / 10 / 15 minutes** (to be built in Step 3).
+3. **Editable college dates:** Preloaded 2026–27 college calendar dates can be **edited and deleted** (to be built in Step 4).
+
+## Fixed App Identity (Keep Same for All Future Updates)
+
+- **App ID (`applicationId`):** `com.calendarcallmereminder.app`
+- **Current Version:** `versionCode = 1`, `versionName = "0.1.0-step1"`
+- **Signing Key:** Stored **only** in GitHub Secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`), never committed to this repo.
+
+## Build Order Progress
+
+- [x] **Step 1:** Call screen test (1-minute test call: locked screen, home screen, inside another app + permission settings buttons + signed APK workflow)
+- [ ] **Step 2:** Save reminders, retries, missed list
+- [ ] **Step 3:** English voice, snooze (5 / 10 / 15 min), repeat
+- [ ] **Step 4:** Calendar and editable/deletable college dates (5 PM / 7 AM notifications)
+- [ ] **Step 5:** Settings, backup, restore, in-app update

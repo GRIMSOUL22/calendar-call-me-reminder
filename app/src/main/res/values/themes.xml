@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.CalendarCallMeReminder" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#F5F8FF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#F5F8FF</item>
+    </style>
+
+    <style name="Theme.CalendarCallMeReminder.CallScreen" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#1D4ED8</item>
+        <item name="android:navigationBarColor">#1D4ED8</item>
+        <item name="android:windowBackground">#1D4ED8</item>
+    </style>
+</resources>

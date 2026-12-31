@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Calendar Call Me Reminder</string>
+    <string name="call_channel_name">Incoming Reminder Calls</string>
+    <string name="call_channel_desc">Full-screen alerts and popups when a reminder call rings</string>
+</resources>
