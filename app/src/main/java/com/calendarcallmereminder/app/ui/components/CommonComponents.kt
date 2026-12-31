@@ -211,14 +211,15 @@ fun SelectablePillChip(
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Text(
                 text = text,
                 color = if (selected) Color.White else SecondaryText,
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
         }
     }

@@ -17,9 +17,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Repeat
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,7 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.calendarcallmereminder.app.data.db.CalendarItemEntity
 import com.calendarcallmereminder.app.data.db.ReminderEntity
+import com.calendarcallmereminder.app.data.model.CalendarItemType
 import com.calendarcallmereminder.app.data.model.RepeatType
 import com.calendarcallmereminder.app.domain.RepeatCalculator
 import com.calendarcallmereminder.app.ui.components.AppCard
@@ -40,6 +42,7 @@ import com.calendarcallmereminder.app.ui.components.EmptyStateCard
 import com.calendarcallmereminder.app.ui.components.SectionHeader
 import com.calendarcallmereminder.app.ui.components.StatusChip
 import com.calendarcallmereminder.app.ui.components.formatDateFull
+import com.calendarcallmereminder.app.ui.components.formatDateRange
 import com.calendarcallmereminder.app.ui.components.formatMillisDateTime
 import com.calendarcallmereminder.app.ui.components.formatMillisTime
 import com.calendarcallmereminder.app.ui.theme.AppSpacing
@@ -47,6 +50,8 @@ import com.calendarcallmereminder.app.ui.theme.AppTextStyles
 import com.calendarcallmereminder.app.ui.theme.PrimaryBlue
 import com.calendarcallmereminder.app.ui.theme.PrimaryContainerBlue
 import com.calendarcallmereminder.app.ui.theme.SecondaryText
+import com.calendarcallmereminder.app.ui.theme.SuccessBg
+import com.calendarcallmereminder.app.ui.theme.SuccessGreen
 import com.calendarcallmereminder.app.ui.theme.WarningBg
 import com.calendarcallmereminder.app.ui.theme.WarningText
 import java.time.Instant
@@ -57,11 +62,12 @@ import java.time.ZoneId
 @Composable
 fun HomeScreen(
     activeReminders: List<ReminderEntity>,
-    missingPermissionCount: Int,
-    onOpenSettings: () -> Unit,
-    onReminderClick: (ReminderEntity) -> Unit
+    calendarItems: List<CalendarItemEntity>,
+    onReminderClick: (ReminderEntity) -> Unit,
+    onCalendarItemClick: (CalendarItemEntity) -> Unit
 ) {
     val today = remember { LocalDate.now() }
+    val todayIso = remember(today) { today.toString() }
     val greeting = remember {
         when (LocalTime.now().hour) {
             in 0..11 -> "Good morning"
@@ -87,6 +93,14 @@ fun HomeScreen(
         }
     }
 
+    // Next 5 college events and holidays (display only — never creates call reminders)
+    val upcomingCalendarItems = remember(calendarItems, todayIso) {
+        calendarItems
+            .filter { it.endDateIso >= todayIso }
+            .sortedWith(compareBy<CalendarItemEntity> { it.startDateIso }.thenBy { it.title })
+            .take(5)
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -106,42 +120,6 @@ fun HomeScreen(
                     style = AppTextStyles.Body,
                     color = SecondaryText
                 )
-            }
-        }
-
-        // Small warning banner if any permission is missing
-        if (missingPermissionCount > 0) {
-            item {
-                AppCard(
-                    containerColor = WarningBg,
-                    borderColor = WarningText.copy(alpha = 0.25f),
-                    onClick = onOpenSettings,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.WarningAmber,
-                            contentDescription = null,
-                            tint = WarningText,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = if (missingPermissionCount == 1) {
-                                "1 permission needs attention. Tap to open Settings."
-                            } else {
-                                "$missingPermissionCount permissions need attention. Tap to open Settings."
-                            },
-                            color = WarningText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
             }
         }
 
@@ -177,19 +155,84 @@ fun HomeScreen(
             }
         }
 
-        // Upcoming section
-        if (upcomingReminders.isNotEmpty()) {
+        // Upcoming section (upcoming reminders + next 5 calendar events/holidays)
+        if (upcomingReminders.isNotEmpty() || upcomingCalendarItems.isNotEmpty()) {
             item {
                 Spacer(modifier = Modifier.height(12.dp))
-                SectionHeader(title = "Upcoming (${upcomingReminders.size})")
+                SectionHeader(title = "Upcoming")
             }
-            items(upcomingReminders, key = { "up_${it.id}" }) { reminder ->
+            items(upcomingReminders, key = { "up_rem_${it.id}" }) { reminder ->
                 ReminderListCard(
                     reminder = reminder,
                     isToday = false,
                     onClick = { onReminderClick(reminder) }
                 )
             }
+            items(upcomingCalendarItems, key = { "up_cal_${it.id}" }) { calItem ->
+                UpcomingCalendarCard(
+                    item = calItem,
+                    onClick = { onCalendarItemClick(calItem) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingCalendarCard(
+    item: CalendarItemEntity,
+    onClick: () -> Unit
+) {
+    val isHoliday = item.itemType == CalendarItemType.HOLIDAY.name
+    AppCard(onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = formatDateRange(item.startDateIso, item.endDateIso),
+                    style = AppTextStyles.ReminderTime,
+                    color = if (isHoliday) SuccessGreen else PrimaryBlue,
+                    fontSize = 16.sp
+                )
+                Text(
+                    text = item.title,
+                    style = AppTextStyles.CardTitle,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Icon(
+                imageVector = Icons.Outlined.CalendarMonth,
+                contentDescription = null,
+                tint = if (isHoliday) SuccessGreen else PrimaryBlue,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusChip(
+                text = if (isHoliday) "Holiday" else "Event",
+                backgroundColor = if (isHoliday) SuccessBg else PrimaryContainerBlue,
+                contentColor = if (isHoliday) SuccessGreen else PrimaryBlue
+            )
+            if (item.seedKey != null) {
+                StatusChip(
+                    text = "College",
+                    backgroundColor = Color(0xFFF1F5F9),
+                    contentColor = SecondaryText
+                )
+            }
+            StatusChip(
+                text = "Calendar alert",
+                backgroundColor = Color(0xFFF1F5F9),
+                contentColor = SecondaryText
+            )
         }
     }
 }

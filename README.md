@@ -16,7 +16,7 @@ No login, no server, and **no `INTERNET` permission**.
 ## Fixed App Identity (Keep Same for All Future Updates)
 
 - **App ID (`applicationId`):** `com.calendarcallmereminder.app`
-- **Current Version:** `versionCode = 2`, `versionName = "1.0.0"`
+- **Current Version:** `versionCode = 3`, `versionName = "1.0.1"`
 - **Signing Key:** Stored **only** in GitHub Secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`), never committed to this repo.
 
 ## Build Order Progress

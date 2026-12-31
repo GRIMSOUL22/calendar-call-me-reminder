@@ -132,17 +132,6 @@ private fun CalendarCallMeApp() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val missingPermissionCount = remember(permissions) {
-        listOf(
-            permissions.notificationsAllowed,
-            permissions.exactAlarmAllowed,
-            permissions.fullScreenAlertAllowed,
-            permissions.overlayAllowed,
-            permissions.usageAccessAllowed,
-            permissions.batteryUnrestricted
-        ).count { !it }
-    }
-
     if (editorState != null) {
         val state = editorState!!
         AddEditReminderScreen(
@@ -262,13 +251,15 @@ private fun CalendarCallMeApp() {
             when (currentTab) {
                 AppTab.HOME -> HomeScreen(
                     activeReminders = activeReminders,
-                    missingPermissionCount = missingPermissionCount,
-                    onOpenSettings = { currentTab = AppTab.SETTINGS },
+                    calendarItems = calendarItems,
                     onReminderClick = { reminder ->
                         editorState = EditorState(
                             existing = reminder,
                             sourceType = ReminderSourceType.fromName(reminder.sourceType)
                         )
+                    },
+                    onCalendarItemClick = {
+                        currentTab = AppTab.CALENDAR
                     }
                 )
 
